@@ -18,7 +18,7 @@ Live catalog keys: `payloadSchema.ereport.websiteRegistration`, `payloadSchema.e
 | Quick modal | Add-only issues; parse `nombre` until first `.` |
 | Settings modal | Gear opens settings dialog; section/group defaults in `localStorage` key `ereport.connector.defaults` |
 | Advanced | `/ereport/web-connector`; save alerts on node create/save |
-| CLI `.env` | `EDUARDOOS_ORG_ID` / `EDUARDOOS_REPORT_ID` → website_registration report. Optional `EDUARDOOS_BRANCH_USER` pins `get` to one frozen branch snapshot |
+| CLI `.env` | `EDUARDOOS_ORG_ID` / `EDUARDOOS_REPORT_ID` → website_registration report. Optional `EDUARDOOS_BRANCH_ID` pins `get` to one frozen branch snapshot (copy Branch ID from the eReport IDs dialog). `EDUARDOOS_BRANCH_USER` is still read if `EDUARDOOS_BRANCH_ID` is empty |
 | API scope | Key routes still reach **all** owned orgs/reports (UI lock only) |
 
 ## Ordered Issue Tracker flow
@@ -28,7 +28,7 @@ Live catalog keys: `payloadSchema.ereport.websiteRegistration`, `payloadSchema.e
 3. `GET /api/v1/ereport/orgs`  
 4. `GET /api/v1/ereport/orgs/{orgId}/reports`  
 5. `GET /api/v1/ereport/orgs/{orgId}/reports/{reportId}` → `viewUrl`, `payload` (live main report)  
-6. Optional branch snapshot: `GET …/branches` (`count` + items), `POST …/branches` (create the key owner's snapshot once), `GET …/branches/{userId}` (read that frozen payload), `GET …/branches/compare?left=main|{userId}&right=main|{userId}` (read-only diff; `merge` is false). `branch use USER_ID` sets `EDUARDOOS_BRANCH_USER` so `get` downloads the snapshot instead of step 5. The CLI fetches this live catalog before every command.  
+6. Optional branch snapshot: `GET …/branches` (`count` + items), `POST …/branches` (create the key owner's snapshot once), `GET …/branches/{userId}` (read that frozen payload), `GET …/branches/compare?left=main|{userId}&right=main|{userId}` (read-only diff; `merge` is false). `branch use BRANCH_ID` sets `EDUARDOOS_BRANCH_ID` so `get` downloads the snapshot instead of step 5. The CLI fetches this live catalog before every command.  
 7. `POST` the main report URL with:
 
 ```json

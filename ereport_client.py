@@ -45,7 +45,10 @@ def cfg() -> dict[str, str]:
         "key": os.environ.get("EDUARDOOS_API_KEY", "").strip(),
         "org": os.environ.get("EDUARDOOS_ORG_ID", "").strip(),
         "report": os.environ.get("EDUARDOOS_REPORT_ID", "").strip(),
-        "branch": os.environ.get("EDUARDOOS_BRANCH_USER", "").strip(),
+        "branch": (
+            os.environ.get("EDUARDOOS_BRANCH_ID", "").strip()
+            or os.environ.get("EDUARDOOS_BRANCH_USER", "").strip()
+        ),
     }
 
 
@@ -500,9 +503,10 @@ def cmd_branch(args: argparse.Namespace) -> None:
     action = args.action
     if action == "show":
         c = cfg()
-        print(json.dumps({"branchUser": c.get("branch") or ""}, indent=2, ensure_ascii=False))
+        print(json.dumps({"branchId": c.get("branch") or ""}, indent=2, ensure_ascii=False))
         return
     if action == "clear":
+        remove_env("EDUARDOOS_BRANCH_ID")
         remove_env("EDUARDOOS_BRANCH_USER")
         print("Rama quitada. get vuelve a bajar el reporte principal.")
         return
@@ -541,7 +545,7 @@ def cmd_branch(args: argparse.Namespace) -> None:
         else:
             print(f"El snapshot de {user_id} ya existía. No se copió el principal otra vez.")
         if getattr(args, "use", False) and user_id:
-            upsert_env("EDUARDOOS_BRANCH_USER", user_id)
+            upsert_env("EDUARDOOS_BRANCH_ID", user_id)
             print(f"Rama fijada: {user_id}")
         save_report_payload(out if isinstance(out, dict) else {})
         return
@@ -560,7 +564,7 @@ def cmd_branch(args: argparse.Namespace) -> None:
                 file=sys.stderr,
             )
             sys.exit(2)
-        upsert_env("EDUARDOOS_BRANCH_USER", user_id)
+        upsert_env("EDUARDOOS_BRANCH_ID", user_id)
         print(f"Rama fijada: {user_id}. get baja ese snapshot, no el principal.")
         return
     print(f"Acción desconocida: {action}", file=sys.stderr)
@@ -620,7 +624,7 @@ def main() -> None:
     sub.add_parser("branches", help="Cuántas ramas snapshot tiene el reporte conectado").set_defaults(func=cmd_branches)
     branch = sub.add_parser("branch", help="Fijar el snapshot del que get descarga")
     branch_sub = branch.add_subparsers(dest="action", required=True)
-    branch_sub.add_parser("show", help="Muestra EDUARDOOS_BRANCH_USER").set_defaults(func=cmd_branch, action="show")
+    branch_sub.add_parser("show", help="Muestra EDUARDOOS_BRANCH_ID").set_defaults(func=cmd_branch, action="show")
     branch_sub.add_parser("clear", help="Quita la rama fija; get vuelve al principal").set_defaults(func=cmd_branch, action="clear")
     use = branch_sub.add_parser("use", help="Fija una rama existente para extraer su snapshot")
     use.add_argument("user_id", help="creatorUserId de branches")
