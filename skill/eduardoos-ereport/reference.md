@@ -28,7 +28,7 @@ Live catalog keys: `payloadSchema.ereport.websiteRegistration`, `payloadSchema.e
 3. `GET /api/v1/ereport/orgs`  
 4. `GET /api/v1/ereport/orgs/{orgId}/reports`  
 5. `GET /api/v1/ereport/orgs/{orgId}/reports/{reportId}` → `viewUrl`, `payload` (live main report)  
-6. Optional branch snapshot: `GET …/branches` (`count` + items), `POST …/branches` (create the key owner's snapshot once), `GET …/branches/{userId}` (read that frozen payload). `branch use USER_ID` sets `EDUARDOOS_BRANCH_USER` so `get` downloads the snapshot instead of step 5.  
+6. Optional branch snapshot: `GET …/branches` (`count` + items), `POST …/branches` (create the key owner's snapshot once), `GET …/branches/{userId}` (read that frozen payload), `GET …/branches/compare?left=main|{userId}&right=main|{userId}` (read-only diff; `merge` is false). `branch use USER_ID` sets `EDUARDOOS_BRANCH_USER` so `get` downloads the snapshot instead of step 5. The CLI fetches this live catalog before every command.  
 7. `POST` the main report URL with:
 
 ```json

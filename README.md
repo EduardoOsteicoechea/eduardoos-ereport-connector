@@ -70,6 +70,7 @@ python ereport_client.py request GET /api/v1/ereport/orgs/{orgId}/reports/{repor
 python ereport_client.py request POST /api/v1/ereport/orgs/{orgId}/reports/{reportId} --file body.json
 python ereport_client.py branches
 python ereport_client.py branch use USER_ID
+python ereport_client.py branch compare main USER_ID
 python ereport_client.py get
 
 # Issue images (API key only — not cookie /api/ereport/…/images)
@@ -81,7 +82,7 @@ python ereport_client.py request GET /api/v1/ereport/orgs/{orgId}/reports/{repor
 
 Attach returned `id`/`url` on item `imagesIncidencia` / `imagesSolucion` / `images` before PATCH item or append. GET report rewrites image URLs to v1 paths for agents.
 
-`branches` prints how many snapshots the connected report has. `branch use` stores `EDUARDOOS_BRANCH_USER`. After that, `get` (and a GET of that report path) downloads the frozen snapshot, not later edits on the main report. `branch snapshot` creates the key owner's snapshot once and does not refresh it. `branch clear` returns `get` to the main report. This is not version control: there is no merge and no history sync.
+`branches` prints how many snapshots the connected report has. `branch use` stores `EDUARDOOS_BRANCH_USER`. After that, `get` (and a GET of that report path) downloads the frozen snapshot, not later edits on the main report. `branch snapshot` creates the key owner's snapshot once and does not refresh it. `branch clear` returns `get` to the main report. `branch compare LEFT RIGHT` diffs two sides (`main` or a creator user id) and writes nothing. Every command loads `GET /api/v1/docs` first and stops if that call fails. This is not version control: there is no merge and no history sync.
 
 ## Local execution log
 

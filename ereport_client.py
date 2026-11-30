@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -162,6 +163,61 @@ def _http_error_exit(e: urllib.error.HTTPError) -> None:
     sys.exit(1)
 
 
+_live_docs: dict[str, Any] | None = None
+
+
+def is_docs_path(path: str) -> bool:
+    bare = path.split("?", 1)[0].rstrip("/")
+    return bare == "/api/v1/docs" or bare.endswith("/api/v1/docs")
+
+
+def ensure_live_docs() -> dict[str, Any]:
+    """Load the Eduardo OS catalog before any other connector action."""
+    global _live_docs
+    if _live_docs is not None:
+        return _live_docs
+    out = request("GET", "/api/v1/docs", auth=False, skip_docs=True)
+    if not isinstance(out, dict) or not isinstance(out.get("routes"), list) or not out["routes"]:
+        print("Live API docs did not return routes. Refusing to continue.", file=sys.stderr)
+        sys.exit(2)
+    dest = ROOT / "docs.catalog.json"
+    dest.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    base = cfg()["base"]
+    print(
+        f"Live docs loaded from {base}/api/v1/docs ({len(out['routes'])} routes).",
+        file=sys.stderr,
+    )
+    _live_docs = out
+    return out
+
+
+def catalog_has(method: str, path_part: str, *, end: bool = False) -> bool:
+    catalog = ensure_live_docs()
+    for route in catalog.get("routes") or []:
+        if not isinstance(route, dict):
+            continue
+        if str(route.get("method") or "").upper() != method.upper():
+            continue
+        path = str(route.get("path") or "").rstrip("/")
+        if end:
+            if path.endswith(path_part.rstrip("/")):
+                return True
+            continue
+        if path_part in path:
+            return True
+    return False
+
+
+def require_catalog_route(method: str, path_part: str, *, end: bool = False) -> None:
+    if catalog_has(method, path_part, end=end):
+        return
+    print(
+        f"Live docs do not list {method} {path_part}. Refusing.",
+        file=sys.stderr,
+    )
+    sys.exit(2)
+
+
 def request(
     method: str,
     path: str,
@@ -171,7 +227,10 @@ def request(
     out_path: Path | None = None,
     multipart_file: Path | None = None,
     multipart_field: str = "file",
+    skip_docs: bool = False,
 ) -> Any:
+    if not skip_docs and not is_docs_path(path):
+        ensure_live_docs()
     c = cfg()
     if auth:
         c = require_key()
@@ -241,10 +300,9 @@ def print_view(data: dict[str, Any]) -> None:
 
 
 def cmd_docs(_: argparse.Namespace) -> None:
-    """Fetch live catalog (no API key). Prefer this before any write."""
-    out = request("GET", "/api/v1/docs", auth=False)
+    """Fetch live catalog (no API key). Every other command does this first."""
+    out = ensure_live_docs()
     dest = ROOT / "docs.catalog.json"
-    dest.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Wrote {dest}")
     print(json.dumps({
         "version": out.get("version"),
@@ -256,6 +314,7 @@ def cmd_docs(_: argparse.Namespace) -> None:
             "/images" in str((r or {}).get("path") or "")
             for r in (out.get("routes") or [])
         ),
+        "hasBranchCompare": catalog_has("GET", "/branches/compare"),
     }, indent=2, ensure_ascii=False))
 
 
@@ -418,6 +477,7 @@ def cmd_get(_: argparse.Namespace) -> None:
 
 
 def cmd_branches(_: argparse.Namespace) -> None:
+    require_catalog_route("GET", "/reports/{reportId}/branches", end=True)
     c = require_key()
     require_report(c)
     out = request("GET", report_path(c) + "/branches")
@@ -448,7 +508,31 @@ def cmd_branch(args: argparse.Namespace) -> None:
         return
     c = require_key()
     require_report(c)
+    if action == "compare":
+        require_catalog_route("GET", "/branches/compare", end=True)
+        left = str(args.left or "").strip()
+        right = str(args.right or "").strip()
+        if not left or not right:
+            print("branch compare needs two sides: main or a creatorUserId", file=sys.stderr)
+            sys.exit(2)
+        query = urllib.parse.urlencode({"left": left, "right": right})
+        out = request("GET", report_path(c) + "/branches/compare?" + query)
+        if not isinstance(out, dict):
+            print(json.dumps(out, indent=2, ensure_ascii=False))
+            return
+        dest = ROOT / "branch-compare.json"
+        dest.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"Wrote {dest}")
+        print(json.dumps({
+            "merge": out.get("merge"),
+            "left": left,
+            "right": right,
+            "counts": out.get("counts"),
+            "reportChanges": out.get("reportChanges"),
+        }, indent=2, ensure_ascii=False))
+        return
     if action == "snapshot":
+        require_catalog_route("POST", "/reports/{reportId}/branches", end=True)
         out = request("POST", report_path(c) + "/branches", {})
         branch = out.get("branch") if isinstance(out.get("branch"), dict) else {}
         user_id = str(branch.get("creatorUserId") or "")
@@ -462,6 +546,7 @@ def cmd_branch(args: argparse.Namespace) -> None:
         save_report_payload(out if isinstance(out, dict) else {})
         return
     if action == "use":
+        require_catalog_route("GET", "/reports/{reportId}/branches", end=True)
         user_id = args.user_id.strip()
         listed = request("GET", report_path(c) + "/branches")
         known = {
@@ -543,12 +628,17 @@ def main() -> None:
     snap = branch_sub.add_parser("snapshot", help="Crea el snapshot del dueño de la clave, una sola vez")
     snap.add_argument("--use", action="store_true", help="Además fija esa rama para get")
     snap.set_defaults(func=cmd_branch, action="snapshot")
+    cmp = branch_sub.add_parser("compare", help="Compara dos lados sin fusionarlos: main o creatorUserId")
+    cmp.add_argument("left", help="main o creatorUserId")
+    cmp.add_argument("right", help="main o creatorUserId")
+    cmp.set_defaults(func=cmd_branch, action="compare")
     put = sub.add_parser("put")
     put.add_argument("--file", required=True, help="JSON file with full .ereport payload object")
     put.add_argument("--mode", default="append", choices=["append", "replace"], help="POST mode (default append)")
     put.set_defaults(func=cmd_put)
 
     args = p.parse_args()
+    ensure_live_docs()
     args.func(args)
 
 

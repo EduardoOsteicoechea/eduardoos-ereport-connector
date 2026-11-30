@@ -111,7 +111,10 @@ python .ereport/ereport_client.py branch snapshot
 python .ereport/ereport_client.py branch use USER_ID
 python .ereport/ereport_client.py get
 python .ereport/ereport_client.py branch clear
+python .ereport/ereport_client.py branch compare LEFT RIGHT
 ```
+
+`LEFT` and `RIGHT` are `main` or a `creatorUserId`. Compare lists issues that exist on only one side and issues whose text or status differ. It does not merge and it does not write either side.
 
 `branch use` writes `EDUARDOOS_BRANCH_USER`. While it is set, `get` and a GET of the connected report path download that snapshot. `put` still writes the main report and leaves the snapshot unchanged. Only the branch creator can edit that snapshot, from the signed-in editor.
 
@@ -158,7 +161,7 @@ python .ereport/execution_log.py to-ereport
 ## Hard rules
 
 1. Never print the API key.  
-2. **Always `docs` before any other API call.**  
+2. **The CLI loads live `GET /api/v1/docs` before every command and stops if that call fails.** Do not treat `docs.catalog.json` as the contract. Do not call the API another way until that live catalog has been fetched in the same run.  
 3. Default POST **`append`**: cannot modify existing item ids; new items need `incidencia` + `reprobado`.  
 4. **`replace`** only for explicit full sync + `confirmOverwrite: true`.  
 5. Append **cannot** close issues (`reprobado` → `aprobado`).  
