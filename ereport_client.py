@@ -44,7 +44,81 @@ def cfg() -> dict[str, str]:
         "key": os.environ.get("EDUARDOOS_API_KEY", "").strip(),
         "org": os.environ.get("EDUARDOOS_ORG_ID", "").strip(),
         "report": os.environ.get("EDUARDOOS_REPORT_ID", "").strip(),
+        "branch": os.environ.get("EDUARDOOS_BRANCH_USER", "").strip(),
     }
+
+
+def env_path() -> Path:
+    return ROOT / ".env"
+
+
+def upsert_env(key: str, value: str) -> None:
+    path = env_path()
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    prefix = f"{key}="
+    found = False
+    out: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith(prefix) or stripped.startswith(f"{key} ="):
+            out.append(prefix + value)
+            found = True
+        else:
+            out.append(line)
+    if not found:
+        if out and out[-1].strip() != "":
+            out.append("")
+        out.append(prefix + value)
+    text = "\n".join(out)
+    if not text.endswith("\n"):
+        text += "\n"
+    path.write_text(text, encoding="utf-8")
+    os.environ[key] = value
+
+
+def remove_env(key: str) -> None:
+    path = env_path()
+    if path.is_file():
+        kept: list[str] = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if stripped.startswith(f"{key}=") or stripped.startswith(f"{key} ="):
+                continue
+            kept.append(line)
+        text = "\n".join(kept)
+        if text and not text.endswith("\n"):
+            text += "\n"
+        path.write_text(text, encoding="utf-8")
+    os.environ.pop(key, None)
+
+
+def require_report(c: dict[str, str]) -> None:
+    if not c["org"] or not c["report"]:
+        print("Set EDUARDOOS_ORG_ID and EDUARDOOS_REPORT_ID", file=sys.stderr)
+        sys.exit(2)
+
+
+def report_path(c: dict[str, str]) -> str:
+    return f"/api/v1/ereport/orgs/{c['org']}/reports/{c['report']}"
+
+
+def branch_path(c: dict[str, str], user_id: str = "") -> str:
+    user_id = (user_id or c.get("branch") or "").strip()
+    return report_path(c) + f"/branches/{user_id}"
+
+
+def pin_branch_read(method: str, path: str, c: dict[str, str]) -> str:
+    """When a branch is set, a GET of the connected report reads its snapshot."""
+    if method.upper() != "GET" or not c.get("branch"):
+        return path
+    bare = path.split("?", 1)[0].rstrip("/")
+    if bare == report_path(c):
+        print(
+            f"Rama fija {c['branch']}: bajando el snapshot, no el reporte principal.",
+            file=sys.stderr,
+        )
+        return branch_path(c)
+    return path
 
 
 def require_key() -> dict[str, str]:
@@ -210,6 +284,17 @@ def cmd_request(args: argparse.Namespace) -> None:
             body = {"confirmOverwrite": True, "mode": "append", "payload": raw}
         else:
             body = raw
+    c = cfg()
+    path = pin_branch_read(method, expand_path(path, c), c)
+    if (
+        method == "POST"
+        and c.get("branch")
+        and path.split("?", 1)[0].rstrip("/") == report_path(c)
+    ):
+        print(
+            "Esta escritura va al reporte principal. La rama fijada no cambia.",
+            file=sys.stderr,
+        )
     auth = path not in ("/api/v1/docs",) and not path.rstrip("/").endswith("/api/v1/docs")
     out_path = Path(args.out) if args.out else None
     out = request(
@@ -301,24 +386,110 @@ def cmd_org_reports(_: argparse.Namespace) -> None:
     print(json.dumps({"orgId": out.get("orgId"), "orgName": out.get("orgName"), "count": len(out.get("reports") or [])}, indent=2))
 
 
-def cmd_get(_: argparse.Namespace) -> None:
-    c = require_key()
-    if not c["org"] or not c["report"]:
-        print("Set EDUARDOOS_ORG_ID and EDUARDOOS_REPORT_ID", file=sys.stderr)
-        sys.exit(2)
-    out = request("GET", f"/api/v1/ereport/orgs/{c['org']}/reports/{c['report']}")
+def save_report_payload(out: dict[str, Any]) -> None:
     payload = out.get("payload")
     dest = ROOT / "report.payload.json"
     dest.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Wrote {dest}")
+    source = out.get("source") or "main"
+    if source == "branch":
+        branch = out.get("branch") if isinstance(out.get("branch"), dict) else {}
+        user_id = branch.get("creatorUserId") or cfg().get("branch") or ""
+        print(f"Fuente: snapshot de la rama {user_id}")
+    else:
+        print("Fuente: reporte principal")
     print_view(out)
+
+
+def cmd_get(_: argparse.Namespace) -> None:
+    c = require_key()
+    require_report(c)
+    path = branch_path(c) if c.get("branch") else report_path(c)
+    if c.get("branch"):
+        print(
+            f"Rama fija {c['branch']}: bajando el snapshot, no el reporte principal.",
+            file=sys.stderr,
+        )
+    out = request("GET", path)
+    if not isinstance(out, dict):
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+        return
+    save_report_payload(out)
+
+
+def cmd_branches(_: argparse.Namespace) -> None:
+    c = require_key()
+    require_report(c)
+    out = request("GET", report_path(c) + "/branches")
+    items = out.get("items") or []
+    count = out.get("count", len(items))
+    print(f"count\t{count}")
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        print(
+            f"{item.get('creatorUserId')}\t{item.get('creatorLabel')}\t{item.get('createdAt')}"
+        )
+    print(json.dumps({
+        "count": count,
+        "selected": c.get("branch") or "",
+    }, indent=2, ensure_ascii=False))
+
+
+def cmd_branch(args: argparse.Namespace) -> None:
+    action = args.action
+    if action == "show":
+        c = cfg()
+        print(json.dumps({"branchUser": c.get("branch") or ""}, indent=2, ensure_ascii=False))
+        return
+    if action == "clear":
+        remove_env("EDUARDOOS_BRANCH_USER")
+        print("Rama quitada. get vuelve a bajar el reporte principal.")
+        return
+    c = require_key()
+    require_report(c)
+    if action == "snapshot":
+        out = request("POST", report_path(c) + "/branches", {})
+        branch = out.get("branch") if isinstance(out.get("branch"), dict) else {}
+        user_id = str(branch.get("creatorUserId") or "")
+        if out.get("created"):
+            print(f"Snapshot creado: {user_id}")
+        else:
+            print(f"El snapshot de {user_id} ya existía. No se copió el principal otra vez.")
+        if getattr(args, "use", False) and user_id:
+            upsert_env("EDUARDOOS_BRANCH_USER", user_id)
+            print(f"Rama fijada: {user_id}")
+        save_report_payload(out if isinstance(out, dict) else {})
+        return
+    if action == "use":
+        user_id = args.user_id.strip()
+        listed = request("GET", report_path(c) + "/branches")
+        known = {
+            str(item.get("creatorUserId"))
+            for item in (listed.get("items") or [])
+            if isinstance(item, dict) and item.get("creatorUserId")
+        }
+        if user_id not in known:
+            print(
+                f"No hay una rama {user_id} en este reporte. Ejecuta branches para ver las que existen.",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+        upsert_env("EDUARDOOS_BRANCH_USER", user_id)
+        print(f"Rama fijada: {user_id}. get baja ese snapshot, no el principal.")
+        return
+    print(f"Acción desconocida: {action}", file=sys.stderr)
+    sys.exit(2)
 
 
 def cmd_put(args: argparse.Namespace) -> None:
     c = require_key()
-    if not c["org"] or not c["report"]:
-        print("Set EDUARDOOS_ORG_ID and EDUARDOOS_REPORT_ID", file=sys.stderr)
-        sys.exit(2)
+    require_report(c)
+    if c.get("branch"):
+        print(
+            "put escribe el reporte principal. La rama fijada sigue siendo su snapshot.",
+            file=sys.stderr,
+        )
     path = Path(args.file)
     payload = json.loads(path.read_text(encoding="utf-8"))
     mode = (args.mode or "append").strip().lower()
@@ -361,6 +532,17 @@ def main() -> None:
     sub.add_parser("orgs").set_defaults(func=cmd_orgs)
     sub.add_parser("org-reports").set_defaults(func=cmd_org_reports)
     sub.add_parser("get").set_defaults(func=cmd_get)
+    sub.add_parser("branches", help="Cuántas ramas snapshot tiene el reporte conectado").set_defaults(func=cmd_branches)
+    branch = sub.add_parser("branch", help="Fijar el snapshot del que get descarga")
+    branch_sub = branch.add_subparsers(dest="action", required=True)
+    branch_sub.add_parser("show", help="Muestra EDUARDOOS_BRANCH_USER").set_defaults(func=cmd_branch, action="show")
+    branch_sub.add_parser("clear", help="Quita la rama fija; get vuelve al principal").set_defaults(func=cmd_branch, action="clear")
+    use = branch_sub.add_parser("use", help="Fija una rama existente para extraer su snapshot")
+    use.add_argument("user_id", help="creatorUserId de branches")
+    use.set_defaults(func=cmd_branch, action="use")
+    snap = branch_sub.add_parser("snapshot", help="Crea el snapshot del dueño de la clave, una sola vez")
+    snap.add_argument("--use", action="store_true", help="Además fija esa rama para get")
+    snap.set_defaults(func=cmd_branch, action="snapshot")
     put = sub.add_parser("put")
     put.add_argument("--file", required=True, help="JSON file with full .ereport payload object")
     put.add_argument("--mode", default="append", choices=["append", "replace"], help="POST mode (default append)")

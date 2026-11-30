@@ -68,6 +68,9 @@ python ereport_client.py docs
 python ereport_client.py request GET /api/v1/ereport/access
 python ereport_client.py request GET /api/v1/ereport/orgs/{orgId}/reports/{reportId}
 python ereport_client.py request POST /api/v1/ereport/orgs/{orgId}/reports/{reportId} --file body.json
+python ereport_client.py branches
+python ereport_client.py branch use USER_ID
+python ereport_client.py get
 
 # Issue images (API key only — not cookie /api/ereport/…/images)
 python ereport_client.py upload-image --file ./shot.png
@@ -77,6 +80,8 @@ python ereport_client.py request GET /api/v1/ereport/orgs/{orgId}/reports/{repor
 ```
 
 Attach returned `id`/`url` on item `imagesIncidencia` / `imagesSolucion` / `images` before PATCH item or append. GET report rewrites image URLs to v1 paths for agents.
+
+`branches` prints how many snapshots the connected report has. `branch use` stores `EDUARDOOS_BRANCH_USER`. After that, `get` (and a GET of that report path) downloads the frozen snapshot, not later edits on the main report. `branch snapshot` creates the key owner's snapshot once and does not refresh it. `branch clear` returns `get` to the main report. This is not version control: there is no merge and no history sync.
 
 ## Local execution log
 

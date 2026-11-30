@@ -18,7 +18,7 @@ Live catalog keys: `payloadSchema.ereport.websiteRegistration`, `payloadSchema.e
 | Quick modal | Add-only issues; parse `nombre` until first `.` |
 | Settings modal | Gear opens settings dialog; section/group defaults in `localStorage` key `ereport.connector.defaults` |
 | Advanced | `/ereport/web-connector`; save alerts on node create/save |
-| CLI `.env` | `EDUARDOOS_ORG_ID` / `EDUARDOOS_REPORT_ID` → website_registration report |
+| CLI `.env` | `EDUARDOOS_ORG_ID` / `EDUARDOOS_REPORT_ID` → website_registration report. Optional `EDUARDOOS_BRANCH_USER` pins `get` to one frozen branch snapshot |
 | API scope | Key routes still reach **all** owned orgs/reports (UI lock only) |
 
 ## Ordered Issue Tracker flow
@@ -27,8 +27,9 @@ Live catalog keys: `payloadSchema.ereport.websiteRegistration`, `payloadSchema.e
 2. `GET /api/v1/ereport/access`  
 3. `GET /api/v1/ereport/orgs`  
 4. `GET /api/v1/ereport/orgs/{orgId}/reports`  
-5. `GET /api/v1/ereport/orgs/{orgId}/reports/{reportId}` → `viewUrl`, `payload`  
-6. `POST` same URL with:
+5. `GET /api/v1/ereport/orgs/{orgId}/reports/{reportId}` → `viewUrl`, `payload` (live main report)  
+6. Optional branch snapshot: `GET …/branches` (`count` + items), `POST …/branches` (create the key owner's snapshot once), `GET …/branches/{userId}` (read that frozen payload). `branch use USER_ID` sets `EDUARDOOS_BRANCH_USER` so `get` downloads the snapshot instead of step 5.  
+7. `POST` the main report URL with:
 
 ```json
 {
