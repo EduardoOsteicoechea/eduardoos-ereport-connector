@@ -11,7 +11,9 @@ Silent sidecar for any project: clone this repo as **`.ereport/`** at your proje
 
 **Web projects:** mount `https://eduardoos.com/ereport/embed.js` — adds a host menu control and opens `/ereport/web-connector` (session + eReport subscription; no API key in the browser). Prefer the owner’s **website registration** org/report ids.
 
-**eduardoos.com shell:** with eReport entitlement + a website-registration report, the main menu **Connector** and header **bug_report** (left of the menu opener) open the quick issue modal. The gear opens a **settings** dialog (default section/subsection in `localStorage`); Advanced opens the full web connector. CLI below stays unchanged.
+**eduardoos.com shell:** with eReport entitlement + a website-registration report, the header **bug_report** (left of the menu opener) asks **Details** or **Screenshot**. Details opens the quick issue modal. Screenshot captures the viewport, opens a fullscreen editor (**Crop**, **Draw**), then asks for a title and an optional description, and attaches the image. The gear opens a **settings** dialog (default section/subsection in `localStorage`); Advanced opens the full web connector. CLI below stays unchanged.
+
+**Android:** in the eReport hub, set report purpose to **Android app** (or Manage reports → registration kind **Android app**) and save the applicationId (`com.example.app`). `GET /api/ereport/access` lists `androidRegistrations`. An app files an issue with `POST /api/v1/ereport/embed/quick-issue` and `androidPackage` (no `hostOrigin`). Upload the screenshot first with `POST /api/v1/ereport/.../images`, then pass `imagesIncidencia`.
 
 **Execution log (optional):** local only, under `.ereport/execution/`. Agents **must ask the user to ACCEPT or REJECT** before `enable`. Accept → detailed ledger becomes a standing agent rule. Reject → sync the Issue Tracker without that ledger. Runtime files belong to the **consumer project** and are gitignored in this upstream connector repo.
 
